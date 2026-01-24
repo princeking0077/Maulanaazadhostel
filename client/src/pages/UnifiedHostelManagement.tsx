@@ -17,8 +17,43 @@ export default function Admission() {
     const [facultyFilter, setFacultyFilter] = useState('');
     const [receiptCounter, setReceiptCounter] = useState('01');
 
+    interface StudentFormState {
+        name: string;
+        mobile: string;
+        email: string;
+        enrollmentNo: string;
+        address: string;
+        faculty: string;
+        collegeName: string;
+        yearOfCollege: string;
+        wing: string;
+        roomNo: string;
+        residency: 'Permanent' | 'Temporary';
+        studentType: 'Hosteller' | 'PhD' | 'Non-Hosteller';
+        startDate: string;
+        endDate: string;
+        annualFees: string;
+        tempDurationValue: string;
+        tempDurationUnit: string;
+    }
+
+    interface PaymentFormState {
+        studentId: string;
+        paymentType: 'Full Payment' | 'Installment';
+        securityDeposit: number | string;
+        registrationFees: number | string;
+        roomRent: number | string;
+        waterElectricity: number | string;
+        gym: number | string;
+        others: number | string;
+        paymentMode: 'Cash' | 'Online' | 'Cheque' | 'cash' | 'online' | 'cheque';
+        utr: string;
+        paymentDate: string;
+        balanceAmount: number;
+    }
+
     // Form states
-    const [studentForm, setStudentForm] = useState<any>({
+    const [studentForm, setStudentForm] = useState<StudentFormState>({
         name: '',
         mobile: '',
         email: '',
@@ -39,7 +74,7 @@ export default function Admission() {
         tempDurationUnit: 'months'
     });
 
-    const [paymentForm, setPaymentForm] = useState<any>({
+    const [paymentForm, setPaymentForm] = useState<PaymentFormState>({
         studentId: '',
         paymentType: 'Full Payment', // 'Full Payment' or 'Installment'
         securityDeposit: 0,
@@ -89,29 +124,24 @@ export default function Admission() {
     }, []);
 
     useEffect(() => {
-        loadData();
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        void loadData();
     }, [loadData]);
 
-    // Auto-calculate end date for temporary students
-    useEffect(() => {
+    // Calculate end date dynamically
+    const calculateEndDate = () => {
         if (studentForm.residency === 'Temporary' && studentForm.startDate) {
             if (studentForm.tempDurationValue) {
                 const durationString = `${studentForm.tempDurationValue} ${studentForm.tempDurationUnit}`;
-                const end = calculateStayEndDate(new Date(studentForm.startDate), durationString);
-                setStudentForm((prev: any) => ({
-                    ...prev,
-                    endDate: end.toISOString().split('T')[0]
-                }));
+                return calculateStayEndDate(new Date(studentForm.startDate), durationString).toISOString().split('T')[0];
             }
         } else if (studentForm.residency === 'Permanent' && studentForm.startDate) {
-            // Default 10 months for permanent
-            const end = calculateStayEndDate(new Date(studentForm.startDate), '10 months');
-            setStudentForm((prev: any) => ({
-                ...prev,
-                endDate: end.toISOString().split('T')[0]
-            }));
+            return calculateStayEndDate(new Date(studentForm.startDate), '10 months').toISOString().split('T')[0];
         }
-    }, [studentForm.residency, studentForm.startDate, studentForm.tempDurationValue, studentForm.tempDurationUnit]);
+        return studentForm.endDate;
+    };
+
+    const calculatedEndDate = calculateEndDate();
 
 
     const handleStudentSubmit = async (e: React.FormEvent) => {
@@ -119,7 +149,8 @@ export default function Admission() {
 
         try {
             const isHosteller = studentForm.studentType === 'Hosteller';
-            const generatedEnrollmentNo = studentForm.enrollmentNo || `ENR-${Date.now()}`;
+            const timestamp = new Date().getTime();
+            const generatedEnrollmentNo = studentForm.enrollmentNo || `ENR-${timestamp}`;
 
             const studentData: Student = {
                 name: studentForm.name,
@@ -141,7 +172,7 @@ export default function Admission() {
                 stayDuration: studentForm.residency === 'Temporary'
                     ? `${studentForm.tempDurationValue} ${studentForm.tempDurationUnit}`
                     : undefined,
-                stayEndDate: studentForm.endDate ? new Date(studentForm.endDate) : undefined,
+                stayEndDate: calculatedEndDate ? new Date(calculatedEndDate) : undefined,
                 createdAt: editingStudent?.createdAt || new Date(),
                 updatedAt: new Date()
             };
@@ -715,7 +746,7 @@ export default function Admission() {
                                                     <input
                                                         type="date"
                                                         readOnly
-                                                        value={studentForm.endDate}
+                                                        value={calculatedEndDate}
                                                         className="input-primary bg-slate-100 text-slate-500 cursor-not-allowed"
                                                     />
                                                 </div>
