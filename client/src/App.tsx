@@ -10,8 +10,6 @@ import { useAuth } from './hooks/useAuth';
 import LoginPage from './components/LoginPage';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
-// Unified management replaces separate Students & Payments pages
-// import UnifiedManagement from './pages/UnifiedManagement';
 import UnifiedHostelManagement from './pages/UnifiedHostelManagement';
 import Rooms from './pages/Rooms';
 import Reports from './pages/Reports';
@@ -77,7 +75,6 @@ function App() {
               >
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                {/* Unified management replaces students & payments */}
                 <Route path="management" element={<UnifiedHostelManagement />} />
                 {/* Legacy deep-link redirects */}
                 <Route path="students" element={<Navigate to="/management" replace />} />
