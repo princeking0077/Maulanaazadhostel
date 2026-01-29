@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
-import { db, Student, Payment, ReceiptRegisterEntry } from '../database/db';
+import { db, Student, Payment } from '../database/db';
+import { generateEnrollmentId } from '../utils/idGenerator';
 
 export interface ImportSummary {
   success: boolean;
@@ -13,7 +14,6 @@ export interface ImportSummary {
 export interface ImportOptions {
   onProgress?: (phase: string, current: number, total: number) => void;
   createReceipts?: boolean;
-  skipDuplicates?: boolean;
   updateExisting?: boolean;
 }
 
@@ -102,7 +102,7 @@ const parseJoiningDates = (input: string): { joiningDate: Date; endDate?: Date }
 };
 
 export async function importStudentsFromExcel(file: File, options: ImportOptions = {}): Promise<ImportSummary> {
-  const { onProgress, createReceipts = true, skipDuplicates = true, updateExisting = false } = options;
+  const { onProgress, createReceipts = true, updateExisting = false } = options;
   const errors: string[] = [];
   const data = await file.arrayBuffer();
   const workbook = XLSX.read(data, { type: 'array' });
@@ -118,7 +118,8 @@ export async function importStudentsFromExcel(file: File, options: ImportOptions
     if (s.mobile) existingStudentMap.set(s.mobile, s);
     existingStudentMap.set(`${s.name.toLowerCase()}|${s.mobile}`, s);
   });
-  const duplicateSet = new Set(existingStudents.map(s => (s.name + '|' + s.mobile).toLowerCase()));
+
+  // Note: duplicateSet unused variable removed
 
   for (let sheetIndex = 0; sheetIndex < workbook.SheetNames.length; sheetIndex++) {
     const sheetName = workbook.SheetNames[sheetIndex];
@@ -237,7 +238,7 @@ export async function importStudentsFromExcel(file: File, options: ImportOptions
             name,
             mobile,
             email: '',
-            enrollmentNo: `IMP-${Date.now()}-${i}`,
+            enrollmentNo: `IMP-${generateEnrollmentId()}-${i}`,
             faculty: classFaculty,
             collegeName: '',
             yearOfCollege: classFaculty,
@@ -260,7 +261,6 @@ export async function importStudentsFromExcel(file: File, options: ImportOptions
 
           studentId = await db.students.add(student);
           importedStudents++;
-          duplicateSet.add(studentKey);
         }
 
         // Process Payments (Receipts) for this student
