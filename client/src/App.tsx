@@ -10,8 +10,6 @@ import { useAuth } from './hooks/useAuth';
 import LoginPage from './components/LoginPage';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
-// Unified management replaces separate Students & Payments pages
-// import UnifiedManagement from './pages/UnifiedManagement';
 import UnifiedHostelManagement from './pages/UnifiedHostelManagement';
 import Rooms from './pages/Rooms';
 import Reports from './pages/Reports';
