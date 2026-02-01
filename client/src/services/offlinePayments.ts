@@ -1,4 +1,4 @@
-import { db, InstallmentReceipt, StudentFeeAggregate, StudentRenewalHistory } from '../database/db';
+import { db, InstallmentReceipt, StudentFeeAggregate } from '../database/db';
 import { settingsStorage } from './storage';
 
 export interface CreateInstallmentOptions {
@@ -27,7 +27,7 @@ export interface InstallmentResult {
 
 const receiptSequenceKey = (year: number) => `receipt_sequence_${year}`;
 
-export async function getNextReceiptNumber(): Promise<string> {
+async function getNextReceiptNumber(): Promise<string> {
   const year = new Date().getFullYear();
   const key = receiptSequenceKey(year);
   const currentRaw = await settingsStorage.get(key);
@@ -62,6 +62,12 @@ async function upsertFeeRow(studentId: number, academicYear: string, totalFee: n
     installmentNumber = await db.installmentReceipts.where({ studentId, academicYear }).count() + 1;
   }
   return { row: row!, installmentNumber };
+}
+
+export function deriveAcademicYear(date: Date = new Date()): string {
+  const yr = date.getFullYear();
+  const next = yr + 1;
+  return `${yr}-${String(next).slice(2)}`;
 }
 
 export async function createInstallment(opts: CreateInstallmentOptions): Promise<InstallmentResult> {
@@ -150,74 +156,6 @@ export async function createInstallment(opts: CreateInstallmentOptions): Promise
   return finalResult;
 }
 
-export async function linkPendingPayment(pendingPaymentId: number, studentId: number, options: { academicYear?: string; totalFee?: number } = {}): Promise<InstallmentResult> {
-  const pending = await db.pendingPayments.get(pendingPaymentId);
-  if (!pending) return { success: false, error: 'Pending payment not found' };
-  if (pending.isLinked) return { success: false, error: 'Pending payment already linked' };
-
-  await db.pendingPayments.update(pendingPaymentId, { linkedStudentId: studentId, isLinked: true, updatedAt: new Date() });
-
-  return await createInstallment({
-    studentId,
-    academicYear: options.academicYear ?? pending.academicYear,
-    paymentAmount: pending.paymentAmount,
-    paymentDate: pending.paymentDate,
-    paymentMode: pending.paymentMode,
-    notes: `Linked pending payment: ${pending.tempReference}`,
-    totalFee: options.totalFee
-  });
-}
-
-export async function renewStudent(studentId: number, newAcademicYear: string, action: 'Renewed' | 'Promoted', newTotalFee: number, remarks?: string): Promise<{ success: boolean; error?: string; academicYear?: string; }> {
-  const student = await db.students.get(studentId);
-  if (!student) return { success: false, error: 'Student not found' };
-  const existing = await db.studentFees.where({ studentId, academicYear: newAcademicYear }).first();
-  if (existing) return { success: false, error: 'Fee record already exists for new academic year' };
-
-  const history: Omit<StudentRenewalHistory,'id'> = {
-    studentId,
-    previousAcademicYear: '',
-    newAcademicYear,
-    renewalDate: new Date(),
-    oldTotalFee: student.annualFee ?? 0,
-    newTotalFee,
-    action,
-    remarks,
-    createdAt: new Date()
-  };
-  await db.studentHistory.add(history);
-
-  // Update student record (store academicYear & renewal marker in settings if needed)
-  await db.students.update(studentId, { updatedAt: new Date() });
-
-  await db.studentFees.add({ studentId, academicYear: newAcademicYear, totalFee: newTotalFee, paidAmount: 0, pendingAmount: newTotalFee, status: 'Unpaid', createdAt: new Date(), updatedAt: new Date() });
-
-  return { success: true, academicYear: newAcademicYear };
-}
-
-export function deriveAcademicYear(date: Date = new Date()): string {
-  const yr = date.getFullYear();
-  const next = yr + 1;
-  return `${yr}-${String(next).slice(2)}`;
-}
-
-export async function listInstallments(studentId: number, academicYear?: string) {
-  let coll = db.installmentReceipts.where('studentId').equals(studentId);
-  if (academicYear) {
-    coll = db.installmentReceipts.where({ studentId, academicYear });
-  }
-  return await coll.sortBy('paymentDate');
-}
-
-export async function getFeeStatus(studentId: number, academicYear: string) {
-  return await getFeeRow(studentId, academicYear);
-}
-
-export async function listPendingPayments() {
-  const all = await db.pendingPayments.toArray();
-  return all.filter(p => !p.isLinked);
-}
-
 // ===================== PLACEHOLDER STUDENT WORKFLOW =====================
 
 interface PlaceholderStudentOptions {
@@ -298,39 +236,4 @@ export async function createPlaceholderStudentQuickPayment(opts: PlaceholderStud
   const finalResult = { ...result, studentId, placeholderRef };
   console.log('[QuickPayment] Final result:', finalResult);
   return finalResult;
-}
-
-interface ConvertPlaceholderOptions {
-  studentId: number;
-  newData: Partial<{ name: string; mobile: string; email: string; enrollmentNo: string; faculty: string; collegeName: string; yearOfCollege: string; address: string; wing: 'A'|'B'|'C'|'D'; roomNo: string; studentType: 'Day Scholar'|'Hosteller'|'PhD'|'Non-Hosteller'; joiningDate: Date; annualFee: number; }>;
-  updatedTotalFee?: number; // If actual total fee differs from initial placeholder fee
-}
-
-export async function convertPlaceholderStudent(opts: ConvertPlaceholderOptions): Promise<{ success: boolean; error?: string; adjusted?: { oldTotalFee: number; newTotalFee: number; pendingDifference: number; }; }>{
-  const { studentId, newData, updatedTotalFee } = opts;
-  const student = await db.students.get(studentId);
-  if (!student) return { success: false, error: 'Student not found' };
-  if (!student.isPlaceholder) return { success: false, error: 'Student is not a placeholder' };
-
-  // Update student fields and mark conversion
-  await db.students.update(studentId, { ...newData, isPlaceholder: false, convertedAt: new Date(), updatedAt: new Date() });
-
-  let adjustmentInfo: { oldTotalFee: number; newTotalFee: number; pendingDifference: number; } | undefined;
-  if (updatedTotalFee && updatedTotalFee !== student.annualFee) {
-    // Adjust fee aggregate if exists
-    const academicYear = deriveAcademicYear();
-    const feeRow = await getFeeRow(studentId, academicYear);
-    if (feeRow) {
-      const oldTotal = feeRow.totalFee;
-      const newTotal = updatedTotalFee;
-      const pendingBefore = feeRow.pendingAmount;
-      const paid = feeRow.paidAmount;
-      const newPending = Math.max(newTotal - paid, 0);
-      const status: StudentFeeAggregate['status'] = newPending <= 0 ? 'Paid' : (paid > 0 ? 'Partially Paid' : 'Unpaid');
-      await db.studentFees.update(feeRow.id!, { totalFee: newTotal, pendingAmount: newPending, status, updatedAt: new Date() });
-      adjustmentInfo = { oldTotalFee: oldTotal, newTotalFee: newTotal, pendingDifference: newPending - pendingBefore };
-    }
-  }
-
-  return { success: true, adjusted: adjustmentInfo };
 }
