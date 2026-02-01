@@ -92,33 +92,10 @@ function createMenu() {
       label: 'File',
       submenu: [
         {
-          label: 'New Student',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'new-student');
-          }
-        },
-        {
-          label: 'New Payment',
-          accelerator: 'CmdOrCtrl+Shift+P',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'new-payment');
-          }
-        },
-        { type: 'separator' },
-        {
           label: 'Print',
           accelerator: 'CmdOrCtrl+P',
           click: () => {
             mainWindow.webContents.print();
-          }
-        },
-        { type: 'separator' },
-        {
-          label: 'Export Data',
-          accelerator: 'CmdOrCtrl+E',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'export-data');
           }
         },
         { type: 'separator' },
@@ -134,42 +111,6 @@ function createMenu() {
     {
       label: 'View',
       submenu: [
-        {
-          label: 'Dashboard',
-          accelerator: 'CmdOrCtrl+D',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'navigate-dashboard');
-          }
-        },
-        {
-          label: 'Students',
-          accelerator: 'CmdOrCtrl+S',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'navigate-students');
-          }
-        },
-        {
-          label: 'Payments',
-          accelerator: 'CmdOrCtrl+Shift+P',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'navigate-payments');
-          }
-        },
-        {
-          label: 'Rooms',
-          accelerator: 'CmdOrCtrl+R',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'navigate-rooms');
-          }
-        },
-        {
-          label: 'Reports',
-          accelerator: 'CmdOrCtrl+Shift+R',
-          click: () => {
-            mainWindow.webContents.send('menu-action', 'navigate-reports');
-          }
-        },
-        { type: 'separator' },
         { role: 'reload' },
         { role: 'forceReload' },
         { role: 'toggleDevTools' },
@@ -194,7 +135,13 @@ function createMenu() {
         {
           label: 'About Hostel Management System',
           click: () => {
-            mainWindow.webContents.send('menu-action', 'show-about');
+            const { dialog } = require('electron');
+            dialog.showMessageBox(mainWindow, {
+              type: 'info',
+              title: 'About',
+              message: 'Hostel Management System',
+              detail: 'Version ' + app.getVersion()
+            });
           }
         },
         {
