@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Building2, Users, CreditCard, Plus, Search, Edit, Trash2, CheckCircle, X } from 'lucide-react';
 import { calculateStayEndDate } from '../database/db';
 import { studentsStorage, paymentsStorage } from '../services/storage';
@@ -6,8 +7,44 @@ import ReceiptPrintDialog from '../components/ReceiptPrintDialog';
 import type { Student, Payment } from '../database/db';
 import { FACULTY_OPTIONS, COLLEGE_OPTIONS } from '../constants/dropdowns';
 
+interface StudentFormState {
+    name: string;
+    mobile: string;
+    email: string;
+    enrollmentNo: string;
+    address: string;
+    faculty: string;
+    collegeName: string;
+    yearOfCollege: string;
+    wing: string;
+    roomNo: string;
+    residency: 'Permanent' | 'Temporary';
+    studentType: 'Hosteller' | 'PhD' | 'Non-Hosteller';
+    startDate: string;
+    endDate: string;
+    annualFees: string;
+    tempDurationValue: string;
+    tempDurationUnit: string;
+}
+
+interface PaymentFormState {
+    studentId: string;
+    paymentType: string;
+    securityDeposit: number;
+    registrationFees: number;
+    roomRent: number;
+    waterElectricity: number;
+    gym: number;
+    others: number;
+    paymentMode: string;
+    utr: string;
+    paymentDate: string;
+    balanceAmount: number;
+}
+
 export default function Admission() {
-    const [activeTab, setActiveTab] = useState('students');
+    const [searchParams] = useSearchParams();
+    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'students');
     const [students, setStudents] = useState<Student[]>([]);
     const [payments, setPayments] = useState<Payment[]>([]);
     const [showStudentForm, setShowStudentForm] = useState(false);
@@ -18,7 +55,7 @@ export default function Admission() {
     const [receiptCounter, setReceiptCounter] = useState('01');
 
     // Form states
-    const [studentForm, setStudentForm] = useState<any>({
+    const [studentForm, setStudentForm] = useState<StudentFormState>({
         name: '',
         mobile: '',
         email: '',
@@ -39,7 +76,7 @@ export default function Admission() {
         tempDurationUnit: 'months'
     });
 
-    const [paymentForm, setPaymentForm] = useState<any>({
+    const [paymentForm, setPaymentForm] = useState<PaymentFormState>({
         studentId: '',
         paymentType: 'Full Payment', // 'Full Payment' or 'Installment'
         securityDeposit: 0,
@@ -89,6 +126,13 @@ export default function Admission() {
     }, []);
 
     useEffect(() => {
+        const tab = searchParams.get('tab');
+        if (tab && (tab === 'students' || tab === 'payments')) {
+            setActiveTab(tab);
+        }
+    }, [searchParams]);
+
+    useEffect(() => {
         loadData();
     }, [loadData]);
 
@@ -98,7 +142,7 @@ export default function Admission() {
             if (studentForm.tempDurationValue) {
                 const durationString = `${studentForm.tempDurationValue} ${studentForm.tempDurationUnit}`;
                 const end = calculateStayEndDate(new Date(studentForm.startDate), durationString);
-                setStudentForm((prev: any) => ({
+                setStudentForm((prev: StudentFormState) => ({
                     ...prev,
                     endDate: end.toISOString().split('T')[0]
                 }));
@@ -106,7 +150,7 @@ export default function Admission() {
         } else if (studentForm.residency === 'Permanent' && studentForm.startDate) {
             // Default 10 months for permanent
             const end = calculateStayEndDate(new Date(studentForm.startDate), '10 months');
-            setStudentForm((prev: any) => ({
+            setStudentForm((prev: StudentFormState) => ({
                 ...prev,
                 endDate: end.toISOString().split('T')[0]
             }));
@@ -119,6 +163,7 @@ export default function Admission() {
 
         try {
             const isHosteller = studentForm.studentType === 'Hosteller';
+            // eslint-disable-next-line react-hooks/purity
             const generatedEnrollmentNo = studentForm.enrollmentNo || `ENR-${Date.now()}`;
 
             const studentData: Student = {
