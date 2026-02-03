@@ -6,6 +6,45 @@ import ReceiptPrintDialog from '../components/ReceiptPrintDialog';
 import type { Student, Payment } from '../database/db';
 import { FACULTY_OPTIONS, COLLEGE_OPTIONS } from '../constants/dropdowns';
 
+// Define state interfaces
+interface StudentFormState {
+    name: string;
+    mobile: string;
+    email: string;
+    enrollmentNo: string;
+    address: string;
+    faculty: string;
+    collegeName: string;
+    yearOfCollege: string;
+    wing: string;
+    roomNo: string;
+    residency: string; // 'Permanent' | 'Temporary'
+    studentType: string; // 'Hosteller' | 'PhD' | 'Non-Hosteller'
+    startDate: string;
+    endDate: string;
+    annualFees: string;
+    tempDurationValue: string;
+    tempDurationUnit: string;
+}
+
+interface PaymentFormState {
+    studentId: string;
+    paymentType: string;
+    securityDeposit: number;
+    registrationFees: number;
+    roomRent: number;
+    waterElectricity: number;
+    gym: number;
+    others: number;
+    paymentMode: string;
+    utr: string;
+    paymentDate: string;
+    balanceAmount: number;
+}
+
+// Helper for pure ID generation
+const generateEnrollmentId = () => `ENR-${Date.now()}`;
+
 export default function Admission() {
     const [activeTab, setActiveTab] = useState('students');
     const [students, setStudents] = useState<Student[]>([]);
@@ -18,7 +57,7 @@ export default function Admission() {
     const [receiptCounter, setReceiptCounter] = useState('01');
 
     // Form states
-    const [studentForm, setStudentForm] = useState<any>({
+    const [studentForm, setStudentForm] = useState<StudentFormState>({
         name: '',
         mobile: '',
         email: '',
@@ -39,7 +78,7 @@ export default function Admission() {
         tempDurationUnit: 'months'
     });
 
-    const [paymentForm, setPaymentForm] = useState<any>({
+    const [paymentForm, setPaymentForm] = useState<PaymentFormState>({
         studentId: '',
         paymentType: 'Full Payment', // 'Full Payment' or 'Installment'
         securityDeposit: 0,
@@ -89,37 +128,36 @@ export default function Admission() {
     }, []);
 
     useEffect(() => {
-        loadData();
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        void loadData();
     }, [loadData]);
 
-    // Auto-calculate end date for temporary students
-    useEffect(() => {
-        if (studentForm.residency === 'Temporary' && studentForm.startDate) {
-            if (studentForm.tempDurationValue) {
-                const durationString = `${studentForm.tempDurationValue} ${studentForm.tempDurationUnit}`;
-                const end = calculateStayEndDate(new Date(studentForm.startDate), durationString);
-                setStudentForm((prev: any) => ({
-                    ...prev,
-                    endDate: end.toISOString().split('T')[0]
-                }));
-            }
-        } else if (studentForm.residency === 'Permanent' && studentForm.startDate) {
-            // Default 10 months for permanent
-            const end = calculateStayEndDate(new Date(studentForm.startDate), '10 months');
-            setStudentForm((prev: any) => ({
-                ...prev,
-                endDate: end.toISOString().split('T')[0]
-            }));
-        }
-    }, [studentForm.residency, studentForm.startDate, studentForm.tempDurationValue, studentForm.tempDurationUnit]);
+    const updateStudentForm = (updates: Partial<StudentFormState>) => {
+        const newState = { ...studentForm, ...updates };
 
+        // Auto-calculate end date if relevant fields change
+        // We check if the update impacts date calculation or if we just want to ensure it's correct
+        // For simplicity, recalculate if we have enough info
+        if (newState.startDate) {
+            if (newState.residency === 'Temporary' && newState.tempDurationValue) {
+                const durationString = `${newState.tempDurationValue} ${newState.tempDurationUnit}`;
+                const end = calculateStayEndDate(new Date(newState.startDate), durationString);
+                newState.endDate = end.toISOString().split('T')[0];
+            } else if (newState.residency === 'Permanent') {
+                const end = calculateStayEndDate(new Date(newState.startDate), '10 months');
+                newState.endDate = end.toISOString().split('T')[0];
+            }
+        }
+
+        setStudentForm(newState);
+    };
 
     const handleStudentSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
         try {
             const isHosteller = studentForm.studentType === 'Hosteller';
-            const generatedEnrollmentNo = studentForm.enrollmentNo || `ENR-${Date.now()}`;
+            const generatedEnrollmentNo = studentForm.enrollmentNo || generateEnrollmentId();
 
             const studentData: Student = {
                 name: studentForm.name,
@@ -130,11 +168,11 @@ export default function Admission() {
                 collegeName: studentForm.collegeName,
                 yearOfCollege: studentForm.yearOfCollege || '1st Year',
                 address: studentForm.address,
-                residencyStatus: studentForm.residency,
+                residencyStatus: studentForm.residency as 'Permanent' | 'Temporary',
                 // Clear wing/room if not a hosteller
-                wing: isHosteller ? (studentForm.wing || 'A') : 'A',
+                wing: isHosteller ? (studentForm.wing as 'A'|'B'|'C'|'D' || 'A') : 'A',
                 roomNo: isHosteller ? (studentForm.roomNo || '') : '',
-                studentType: studentForm.studentType,
+                studentType: studentForm.studentType as 'Hosteller' | 'PhD' | 'Non-Hosteller',
                 joiningDate: new Date(studentForm.startDate),
                 annualFee: Number(studentForm.annualFees) || 0,
                 // Temporary student fields
@@ -191,12 +229,12 @@ export default function Admission() {
             const selectedStudent = students.find(s => s.id === Number(paymentForm.studentId));
             if (!selectedStudent) return;
 
-            const totalAmount = parseFloat(paymentForm.securityDeposit || 0) +
-                parseFloat(paymentForm.registrationFees || 0) +
-                parseFloat(paymentForm.roomRent || 0) +
-                parseFloat(paymentForm.waterElectricity || 0) +
-                parseFloat(paymentForm.gym || 0) +
-                parseFloat(paymentForm.others || 0);
+            const totalAmount = parseFloat(String(paymentForm.securityDeposit || 0)) +
+                parseFloat(String(paymentForm.registrationFees || 0)) +
+                parseFloat(String(paymentForm.roomRent || 0)) +
+                parseFloat(String(paymentForm.waterElectricity || 0)) +
+                parseFloat(String(paymentForm.gym || 0)) +
+                parseFloat(String(paymentForm.others || 0));
 
             const newPayment: Payment = {
                 studentId: selectedStudent.id!,
@@ -211,11 +249,11 @@ export default function Admission() {
                 totalAmount: totalAmount,
                 balanceAmount: 0,
                 paymentStatus: paymentForm.paymentType === 'Installment' ? 'Partial' : 'Paid',
-                paymentMethod: paymentForm.paymentMode === 'online' ? 'Online' :
-                    paymentForm.paymentMode === 'cheque' ? 'Cheque' : 'Cash',
+                paymentMethod: (paymentForm.paymentMode === 'online' ? 'Online' :
+                    paymentForm.paymentMode === 'cheque' ? 'Cheque' : 'Cash') as 'Cash' | 'Online' | 'Cheque',
                 utrNo: paymentForm.utr,
                 cashier: 'Admin',
-                paymentType: paymentForm.paymentType,
+                paymentType: paymentForm.paymentType as 'Full Payment' | 'Installment',
                 createdAt: new Date()
             };
 
@@ -240,9 +278,9 @@ export default function Admission() {
             others: 0,
             paymentMode: 'Cash',
             utr: '',
-            paymentDate: new Date().toISOString().split('T')[0]
+            paymentDate: new Date().toISOString().split('T')[0],
+            balanceAmount: 0
         });
-        setShowPaymentForm(false);
         setShowPaymentForm(false);
     };
 
@@ -324,21 +362,27 @@ export default function Admission() {
             }
         }
 
+        // Since we are setting state directly here, we also need to calculate the endDate
+        // if it wasn't stored (but it should be stored).
+        // If we want to be safe, we can use updateStudentForm logic but set directly.
+        // But here we are populating from DB, so existing endDate is correct.
+
         setStudentForm({
             name: student.name,
             mobile: student.mobile,
             email: student.email,
+            enrollmentNo: student.enrollmentNo,
             address: student.address,
             faculty: student.faculty,
             collegeName: student.collegeName,
             yearOfCollege: student.yearOfCollege,
-            wing: student.wing,
-            roomNo: student.roomNo,
+            wing: student.wing || '',
+            roomNo: student.roomNo || '',
             residency: student.residencyStatus,
             studentType: student.studentType,
             startDate: student.joiningDate ? new Date(student.joiningDate).toISOString().split('T')[0] : '',
             endDate: student.stayEndDate ? new Date(student.stayEndDate).toISOString().split('T')[0] : '',
-            annualFees: student.annualFee,
+            annualFees: String(student.annualFee),
             tempDurationValue: tempValue,
             tempDurationUnit: tempUnit
         });
@@ -470,7 +514,7 @@ export default function Admission() {
                                                         type="text"
                                                         required
                                                         value={studentForm.name}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, name: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ name: e.target.value })}
                                                         className="input-primary"
                                                         placeholder="Enter student name"
                                                     />
@@ -481,7 +525,7 @@ export default function Admission() {
                                                         type="tel"
                                                         required
                                                         value={studentForm.mobile}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, mobile: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ mobile: e.target.value })}
                                                         className="input-primary"
                                                         placeholder="10-digit mobile number"
                                                     />
@@ -491,7 +535,7 @@ export default function Admission() {
                                                     <textarea
                                                         required
                                                         value={studentForm.address}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, address: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ address: e.target.value })}
                                                         className="input-primary resize-none"
                                                         rows={2}
                                                         placeholder="Full residential address"
@@ -509,7 +553,7 @@ export default function Admission() {
                                                     <label className="text-sm font-semibold text-slate-700">College Name</label>
                                                     <select
                                                         value={studentForm.collegeName}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, collegeName: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ collegeName: e.target.value })}
                                                         className="input-primary"
                                                     >
                                                         <option value="">Select College</option>
@@ -540,8 +584,7 @@ export default function Admission() {
                                                             else if (val.includes('III Year')) year = '3rd Year';
                                                             else if (val.includes('IV Year')) year = '4th Year';
 
-                                                            setStudentForm({
-                                                                ...studentForm,
+                                                            updateStudentForm({
                                                                 faculty: val,
                                                                 yearOfCollege: year || studentForm.yearOfCollege
                                                             });
@@ -567,7 +610,7 @@ export default function Admission() {
                                                     <input
                                                         type="text"
                                                         value={studentForm.enrollmentNo}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, enrollmentNo: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ enrollmentNo: e.target.value })}
                                                         className="input-primary"
                                                         placeholder="College ID / Enrollment No"
                                                     />
@@ -576,7 +619,7 @@ export default function Admission() {
                                                     <label className="text-sm font-semibold text-slate-700">Year of College</label>
                                                     <select
                                                         value={studentForm.yearOfCollege}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, yearOfCollege: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ yearOfCollege: e.target.value })}
                                                         className="input-primary"
                                                     >
                                                         <option value="">Select Year</option>
@@ -610,7 +653,7 @@ export default function Admission() {
                                                     <select
                                                         required
                                                         value={studentForm.studentType}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, studentType: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ studentType: e.target.value })}
                                                         className="input-primary"
                                                     >
                                                         <option value="Hosteller">Hosteller (Regular)</option>
@@ -624,7 +667,7 @@ export default function Admission() {
                                                     <select
                                                         required
                                                         value={studentForm.residency}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, residency: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ residency: e.target.value })}
                                                         className="input-primary"
                                                     >
                                                         <option value="Permanent">Permanent (10 Months)</option>
@@ -640,7 +683,7 @@ export default function Admission() {
                                                             <select
                                                                 required
                                                                 value={studentForm.wing}
-                                                                onChange={(e) => setStudentForm({ ...studentForm, wing: e.target.value })}
+                                                                onChange={(e) => updateStudentForm({ wing: e.target.value })}
                                                                 className="input-primary"
                                                             >
                                                                 <option value="">Select Wing</option>
@@ -656,7 +699,7 @@ export default function Admission() {
                                                                 type="text"
                                                                 required
                                                                 value={studentForm.roomNo}
-                                                                onChange={(e) => setStudentForm({ ...studentForm, roomNo: e.target.value })}
+                                                                onChange={(e) => updateStudentForm({ roomNo: e.target.value })}
                                                                 className="input-primary"
                                                                 placeholder="e.g. 101"
                                                             />
@@ -677,7 +720,7 @@ export default function Admission() {
                                                         type="date"
                                                         required
                                                         value={studentForm.startDate}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, startDate: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ startDate: e.target.value })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -691,7 +734,7 @@ export default function Admission() {
                                                                 required
                                                                 min="1"
                                                                 value={studentForm.tempDurationValue}
-                                                                onChange={(e) => setStudentForm({ ...studentForm, tempDurationValue: e.target.value })}
+                                                                onChange={(e) => updateStudentForm({ tempDurationValue: e.target.value })}
                                                                 className="input-primary"
                                                                 placeholder="Value"
                                                             />
@@ -700,7 +743,7 @@ export default function Admission() {
                                                             <label className="text-sm font-semibold text-slate-700">Unit</label>
                                                             <select
                                                                 value={studentForm.tempDurationUnit}
-                                                                onChange={(e) => setStudentForm({ ...studentForm, tempDurationUnit: e.target.value })}
+                                                                onChange={(e) => updateStudentForm({ tempDurationUnit: e.target.value })}
                                                                 className="input-primary"
                                                             >
                                                                 <option value="days">Days</option>
@@ -726,7 +769,7 @@ export default function Admission() {
                                                         type="number"
                                                         required
                                                         value={studentForm.annualFees}
-                                                        onChange={(e) => setStudentForm({ ...studentForm, annualFees: e.target.value })}
+                                                        onChange={(e) => updateStudentForm({ annualFees: e.target.value })}
                                                         className="input-primary text-lg font-bold text-green-700"
                                                         placeholder="0.00"
                                                     />
@@ -907,7 +950,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.registrationFees}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, registrationFees: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, registrationFees: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -918,7 +961,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.securityDeposit}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, securityDeposit: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, securityDeposit: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -929,7 +972,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.roomRent}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, roomRent: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, roomRent: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -940,7 +983,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.waterElectricity}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, waterElectricity: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, waterElectricity: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -951,7 +994,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.gym}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, gym: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, gym: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -962,7 +1005,7 @@ export default function Admission() {
                                                         type="number"
                                                         min="0"
                                                         value={paymentForm.others}
-                                                        onChange={(e) => setPaymentForm({ ...paymentForm, others: e.target.value })}
+                                                        onChange={(e) => setPaymentForm({ ...paymentForm, others: parseFloat(e.target.value) || 0 })}
                                                         className="input-primary"
                                                     />
                                                 </div>
@@ -1018,12 +1061,12 @@ export default function Admission() {
                                                         <span className="text-blue-900 font-bold text-lg">Total Payable Amount:</span>
                                                         <span className="text-3xl font-extrabold text-primary">
                                                             ₹{(
-                                                                parseFloat(paymentForm.securityDeposit || 0) +
-                                                                parseFloat(paymentForm.registrationFees || 0) +
-                                                                parseFloat(paymentForm.roomRent || 0) +
-                                                                parseFloat(paymentForm.waterElectricity || 0) +
-                                                                parseFloat(paymentForm.gym || 0) +
-                                                                parseFloat(paymentForm.others || 0)
+                                                                parseFloat(String(paymentForm.securityDeposit || 0)) +
+                                                                parseFloat(String(paymentForm.registrationFees || 0)) +
+                                                                parseFloat(String(paymentForm.roomRent || 0)) +
+                                                                parseFloat(String(paymentForm.waterElectricity || 0)) +
+                                                                parseFloat(String(paymentForm.gym || 0)) +
+                                                                parseFloat(String(paymentForm.others || 0))
                                                             ).toFixed(2)}
                                                         </span>
                                                     </div>
